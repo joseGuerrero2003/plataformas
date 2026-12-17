@@ -1,131 +1,127 @@
-# Docker Compose para levantar los servicios del proyecto 'plataformas'.
-# Nota: por simplicidad este compose usa imágenes base `ubuntu:24.04`
-# e instala paquetes al arrancar. Para un entorno más rápido/estable,
-# sustituye por imágenes preconstruidas con Kea/Bind/Postfix/Chrony.
+# Laboratorio Dual Stack (IPv4 + IPv6) con servicios reales:
+# BIND 9.18 (primario + secundario, TSIG, DNSSEC, DNS64), Kea DHCPv4 y DHCPv6,
+# Postfix + Dovecot (SMTP/IMAP con STARTTLS) y chrony (NTP).
+#
+#   ./scripts/generate-env.sh
+#   docker compose up -d --build --wait
+#   docker compose run --rm tester /tests/integration.sh
+#
+# Red 192.168.100.0/24 y fd00:100:100::/64. Docker asigna a los servidores
+# .1-.63 y ::0-::ff; los pools DHCP son .100-.199 y ::100-::1ff, fuera de esos rangos.
+# Los servicios no publican puertos en el host: se usan desde la red del laboratorio.
+name: plataformas
 
 services:
-  dhcp:
-    build:
-      context: .
-      dockerfile: docker/dhcp/Dockerfile
-    container_name: plataformas_dhcp
+  dns-primary:
+    build: ./docker/dns
+    environment:
+      BIND_ROLE: primary
     volumes:
-      - ./dhcp:/etc/kea:ro
-      - ./scripts:/opt/plataformas/scripts:ro
-    working_dir: /opt/plataformas
-    # DHCP usa UDP/67; para que funcione en red real puede necesitar
-    # network_mode: "host" (descomentar más abajo). También agregamos
-    # capacidades para manipular red.
-    cap_add:
-      - NET_ADMIN
-    ports:
-      - "67:67/udp"
-    entrypoint: ["/opt/plataformas/docker-entrypoint-dhcp.sh"]
-    restart: unless-stopped
+      - ./dns-primary:/etc/bind/src:ro
+      - tsig:/etc/bind/tsig
     networks:
-      - plataformas_net
+      lab:
+        ipv4_address: 192.168.100.10
+        ipv6_address: fd00:100:100::10
+    restart: unless-stopped
 
-  dns_primary:
-    build:
-      context: .
-      dockerfile: docker/dns/Dockerfile
-    container_name: plataformas_dns_primary
+  dns-secondary:
+    build: ./docker/dns
+    environment:
+      BIND_ROLE: secondary
     volumes:
-      - ./dns-primary:/etc/bind
-      - bind_keys:/var/lib/bind/keys
-      - ./scripts:/opt/plataformas/scripts:ro
-    working_dir: /opt/plataformas
-    # Por defecto mapeamos a puertos alternativos en el host para evitar
-    # conflictos con un DNS local (systemd-resolved). Para producción
-    # puedes usar `docker-compose.override-host.yml` y `network_mode: host`.
-    ports:
-      - "5354:53/tcp"
-      - "5354:53/udp"
-    entrypoint: ["/opt/plataformas/docker-entrypoint-dns.sh"]
-    restart: unless-stopped
-    networks:
-      plataformas_net:
-        ipv4_address: 172.18.0.10
-
-  dns_secondary:
-    build:
-      context: .
-      dockerfile: docker/dns/Dockerfile
-    container_name: plataformas_dns_secondary
-    volumes:
-      - ./dns-secondary:/etc/bind
-      - ./scripts:/opt/plataformas/scripts:ro
-      - bind_keys:/var/lib/bind/keys
-    working_dir: /opt/plataformas
-    ports:
-      # Mapeamos a otro puerto para evitar conflicto local; si se desea
-      # usar puerto 53 real, usar `network_mode: host` o ajustar lo anterior.
-      - "5353:53/tcp"
-      - "5353:53/udp"
-    entrypoint: ["/opt/plataformas/docker-entrypoint-dns.sh", "--secondary"]
-    restart: unless-stopped
-    networks:
-      plataformas_net:
-        ipv4_address: 172.18.0.11
+      - ./dns-secondary:/etc/bind/src:ro
+      - tsig:/etc/bind/tsig:ro
     depends_on:
-      - dns_primary
+      dns-primary:
+        condition: service_healthy
+    networks:
+      lab:
+        ipv4_address: 192.168.100.11
+        ipv6_address: fd00:100:100::11
+    restart: unless-stopped
+
+  dhcp4:
+    build: ./docker/dhcp
+    environment:
+      KEA_FAMILY: "4"
+      KEA_INTERFACE: eth0
+    volumes:
+      - ./dhcp:/etc/kea/src:ro
+    networks:
+      lab:
+        ipv4_address: 192.168.100.12
+        ipv6_address: fd00:100:100::12
+    restart: unless-stopped
+
+  dhcp6:
+    build: ./docker/dhcp
+    environment:
+      KEA_FAMILY: "6"
+      KEA_INTERFACE: eth0
+    volumes:
+      - ./dhcp:/etc/kea/src:ro
+    networks:
+      lab:
+        ipv4_address: 192.168.100.13
+        ipv6_address: fd00:100:100::13
+    restart: unless-stopped
 
   mail:
-    build:
-      context: .
-      dockerfile: docker/mail/Dockerfile
-    container_name: plataformas_mail
+    build: ./docker/mail
+    environment:
+      MAIL_USER: ${MAIL_USER:?Defina MAIL_USER en .env}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:?Defina MAIL_PASSWORD en .env}
     volumes:
-      - ./mail:/opt/mail:ro
-      - ./scripts:/opt/plataformas/scripts:ro
-    working_dir: /opt/plataformas
-    ports:
-      - "25:25"
-      - "143:143"
-      - "993:993"
-    entrypoint: ["/opt/plataformas/docker-entrypoint-mail.sh"]
-    restart: unless-stopped
-    networks:
-      - plataformas_net
+      - ./mail:/etc/mail-src:ro
     dns:
-      - 172.18.0.10
-    depends_on:
-      - dns_primary
+      - 192.168.100.10
+    networks:
+      lab:
+        ipv4_address: 192.168.100.20
+        ipv6_address: fd00:100:100::20
+    restart: unless-stopped
 
   ntp:
-    build:
-      context: .
-      dockerfile: docker/ntp/Dockerfile
-    container_name: plataformas_ntp
+    build: ./docker/ntp
     volumes:
-      - ./ntp:/etc/chrony:ro
-      - ./scripts:/opt/plataformas/scripts:ro
-    working_dir: /opt/plataformas
-    ports:
-      - "123:123/udp"
-    entrypoint: ["/opt/plataformas/docker-entrypoint-ntp.sh"]
-    cap_add:
-      - SYS_TIME
-    restart: unless-stopped
+      - ./ntp:/etc/chrony-src:ro
     networks:
-      - plataformas_net
+      lab:
+        ipv4_address: 192.168.100.30
+        ipv6_address: fd00:100:100::30
+    restart: unless-stopped
+
+  # Cliente de pruebas (solo con "docker compose run"): dig, dhclient y Python
+  tester:
+    build: ./docker/tester
+    profiles: ["test"]
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+    environment:
+      MAIL_USER: ${MAIL_USER:?Defina MAIL_USER en .env}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:?Defina MAIL_PASSWORD en .env}
+      TSIG_KEYFILE: /tsig/transfer.key
+    volumes:
+      - ./tests:/tests:ro
+      - tsig:/tsig:ro
+    networks:
+      lab:
+        ipv4_address: 192.168.100.60
+        ipv6_address: fd00:100:100::60
 
 networks:
-  plataformas_net:
-    driver: bridge
+  lab:
+    enable_ipv6: true
     ipam:
-      driver: default
       config:
-        - subnet: 172.18.0.0/16
+        - subnet: 192.168.100.0/24
+          ip_range: 192.168.100.0/26
+          gateway: 192.168.100.1
+        - subnet: fd00:100:100::/64
+          ip_range: fd00:100:100::/120
+          gateway: fd00:100:100::1
 
 volumes:
-  bind_keys:
-    driver: local
-
-# Sugerencias:
-# - Para que servicios como DHCP y DNS respondan en la red de la máquina
-#   host (p. ej. para pruebas reales en la LAN), edita cada servicio y
-#   añade: `network_mode: "host"` (y elimina la sección `ports`).
-# - Si prefieres no instalar paquetes en tiempo de arranque, crea imágenes
-#   Docker customizadas que incluyan Kea/Bind/Postfix/Chrony y reemplaza
-#   `image: ubuntu:24.04` por la imagen correspondiente.
+  tsig:

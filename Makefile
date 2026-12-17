@@ -1,16 +1,17 @@
-.PHONY: build up up-host down logs
+.PHONY: env up test down logs
 
-build:
-	docker compose build --parallel
+# Genera .env con credenciales aleatorias (no sobrescribe uno existente)
+env:
+	./scripts/generate-env.sh
 
-up: build
-	docker compose up -d
+up: env
+	docker compose up -d --build --wait
 
-up-host: build
-	docker compose -f docker-compose.yml -f docker-compose.override-host.yml up -d
+test:
+	docker compose run --rm tester /tests/integration.sh
 
 down:
-	docker compose down --volumes
+	docker compose down -v
 
 logs:
 	docker compose logs -f --tail=200

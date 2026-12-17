@@ -1,14 +1,33 @@
-# Minimal Postfix config for lab
-myhostname = mail.lab
-myorigin = /etc/mailname
-mydestination = $myhostname, localhost.$mydomain, localhost, lab.local
-relayhost =
-mynetworks = 192.168.100.0/24, 127.0.0.0/8
+# Postfix 3.8 - servidor de correo de lab.local (mail.lab.local)
+compatibility_level = 3.6
+myhostname = mail.lab.local
+mydomain = lab.local
+myorigin = $mydomain
+mydestination = $myhostname, $mydomain, localhost
+
+# Dual Stack: acepta conexiones por IPv4 e IPv6
 inet_interfaces = all
 inet_protocols = all
-home_mailbox = Maildir/
+
+# Solo el propio servidor puede reenviar a otros dominios: no es un relay abierto.
+# Desde la red del laboratorio solo se entrega correo para lab.local.
+mynetworks = 127.0.0.0/8 [::1]/128
+smtpd_relay_restrictions = permit_mynetworks, reject_unauth_destination
+smtpd_helo_required = yes
+disable_vrfy_command = yes
 smtpd_banner = $myhostname ESMTP
+
+# Entrega local en ~/Maildir (la misma carpeta que lee Dovecot)
+home_mailbox = Maildir/
 alias_maps = hash:/etc/aliases
 alias_database = hash:/etc/aliases
-smtp_tls_security_level = may
-dovecot_destination_recipient_limit = 1
+biff = no
+
+# STARTTLS con el certificado autofirmado que genera el contenedor
+smtpd_tls_security_level = may
+smtpd_tls_cert_file = /etc/ssl/lab/mail.crt
+smtpd_tls_key_file = /etc/ssl/lab/mail.key
+smtpd_tls_mandatory_protocols = >=TLSv1.2
+
+# Registro en la salida del contenedor
+maillog_file = /dev/stdout

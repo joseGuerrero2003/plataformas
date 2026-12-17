@@ -1,1 +1,6 @@
 tsig.key
+# Secretos y llaves del laboratorio
+.env
+*.key
+.vagrant/
+__pycache__/

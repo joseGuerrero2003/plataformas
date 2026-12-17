@@ -1,17 +1,17 @@
 FROM ubuntu:24.04
-ENV DEBIAN_FRONTEND=noninteractive
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    bind9 bind9utils dnsutils openssl sudo rsync && \
-    rm -rf /var/lib/apt/lists/*
 
-RUN useradd -m -s /bin/bash bind || true
+RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends bind9 bind9-utils bind9-dnsutils \
+ && rm -rf /var/lib/apt/lists/*
 
-WORKDIR /opt/plataformas
-COPY dns-primary /etc/bind
-COPY scripts /opt/plataformas/scripts
-COPY docker/dns/docker-entrypoint-dns.sh /opt/plataformas/docker-entrypoint-dns.sh
-RUN chmod +x /opt/plataformas/docker-entrypoint-dns.sh /opt/plataformas/scripts/start_named.sh
+COPY docker-entrypoint-dns.sh /usr/local/bin/entrypoint.sh
+RUN chmod 0755 /usr/local/bin/entrypoint.sh \
+ && install -d -o root -g bind -m 0750 /etc/bind/tsig
 
-EXPOSE 53/tcp 53/udp
+EXPOSE 53/udp 53/tcp
 
-ENTRYPOINT ["/opt/plataformas/docker-entrypoint-dns.sh"]
+# Sano cuando responde la SOA de lab.local (primario y secundario)
+HEALTHCHECK --interval=5s --timeout=3s --start-period=10s --retries=12 \
+  CMD dig +short +time=2 +tries=1 @127.0.0.1 lab.local SOA | grep -q ns1.lab.local
+
+ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]

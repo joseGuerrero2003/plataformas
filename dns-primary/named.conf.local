@@ -1,8 +1,32 @@
-include "/etc/bind/tsig.key";
+// Zonas del primario. La llave TSIG la genera el contenedor al arrancar
+// (no está en el repositorio).
+include "/etc/bind/tsig/transfer.key";
 
+// Zona directa firmada con DNSSEC (BIND genera y rota las llaves)
 zone "lab.local" {
-    type master;
-    file "/etc/bind/zones/db.lab.local";
-    allow-transfer { key transfer-key; 172.18.0.11; };
-    notify yes;
+    type primary;
+    file "zones/db.lab.local";
+    dnssec-policy default;
+    inline-signing yes;
+    key-directory "keys";
+    allow-transfer { key "transfer-key"; };
+    notify explicit;
+    also-notify { 192.168.100.11 key "transfer-key"; };
+};
+
+zone "100.168.192.in-addr.arpa" {
+    type primary;
+    file "zones/db.100.168.192.in-addr.arpa";
+    allow-transfer { key "transfer-key"; };
+    notify explicit;
+    also-notify { 192.168.100.11 key "transfer-key"; };
+};
+
+// fd00:100:100::/64
+zone "0.0.0.0.0.0.1.0.0.0.1.0.0.0.d.f.ip6.arpa" {
+    type primary;
+    file "zones/db.0.0.0.0.0.0.1.0.0.0.1.0.0.0.d.f.ip6.arpa";
+    allow-transfer { key "transfer-key"; };
+    notify explicit;
+    also-notify { 192.168.100.11 key "transfer-key"; };
 };
