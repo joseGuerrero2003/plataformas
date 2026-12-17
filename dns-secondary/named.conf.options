@@ -1,7 +1,16 @@
+// ns2.lab.local - DNS secundario autoritativo (BIND 9.18). No hace recursión
+// ni DNS64 y no transfiere zonas a nadie.
 options {
     directory "/var/cache/bind";
-    recursion no;
-    allow-query { 192.168.100.0/24; localhost; };
-    dnssec-validation auto;
+
     listen-on { any; };
+    listen-on-v6 { any; };
+
+    allow-query { localhost; 192.168.100.0/24; fd00:100:100::/64; };
+    recursion no;
+    allow-transfer { none; };
+
+    dnssec-validation auto;
+    minimal-responses yes;
+    version "not disclosed";
 };

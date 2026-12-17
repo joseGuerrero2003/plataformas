@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  static:
+    name: Validación estática
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: ShellCheck (entrypoints, healthchecks y pruebas)
+        run: shellcheck -S warning docker/*/*.sh tests/integration.sh scripts/generate-env.sh
+
+      - name: Sintaxis de Python
+        run: python3 -m py_compile tests/mail_check.py tests/ntp_check.py
+
+      - name: docker compose config
+        run: docker compose --env-file .env.example config -q
+
+  integration:
+    name: Integración Dual Stack (servicios reales)
+    runs-on: ubuntu-latest
+    needs: static
+    steps:
+      - uses: actions/checkout@v4
+
+      # Credenciales aleatorias solo para esta ejecución; no se imprimen ni se guardan
+      - name: Generar .env de prueba
+        run: bash scripts/generate-env.sh
+
+      - name: Construir y levantar el laboratorio
+        run: docker compose up -d --build --wait --wait-timeout 240
+
+      - name: Pruebas de integración (DNS, DNS64, DHCPv4/v6, correo y NTP por IPv4 e IPv6)
+        run: docker compose run --rm tester /tests/integration.sh
+
+      - name: Logs de los servicios (si algo falla)
+        if: failure()
+        run: docker compose logs --no-color
+
+      - name: Apagar el laboratorio
+        if: always()
+        run: docker compose down -v

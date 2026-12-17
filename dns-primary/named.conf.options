@@ -1,22 +1,29 @@
+// ns1.lab.local - DNS primario autoritativo y resolver con DNS64 (BIND 9.18)
 options {
     directory "/var/cache/bind";
 
-    recursion yes;
-    allow-query { any; };
-    allow-recursion { 192.168.100.0/24; localhost; };
+    // Dual Stack: escucha en IPv4 e IPv6
+    listen-on { any; };
+    listen-on-v6 { any; };
 
-    // DNS64 configuration for NAT64 testing
-    dns64 64:ff9b:100::/96 {
-        clients { any; };
-        exclude { ::ffff:0:0/96; };
+    // Consultas y recursión solo desde la red del laboratorio
+    allow-query     { localhost; 192.168.100.0/24; fd00:100:100::/64; };
+    recursion yes;
+    allow-recursion { localhost; 192.168.100.0/24; fd00:100:100::/64; };
+    forwarders { 1.1.1.1; 8.8.8.8; 2606:4700:4700::1111; 2001:4860:4860::8888; };
+    forward first;
+
+    // DNS64 (RFC 6147): si un nombre solo tiene A, sintetiza una AAAA con el
+    // prefijo de uso local 64:ff9b:1::/96 (RFC 8215) para clientes solo IPv6
+    // detrás de un NAT64. Solo para clientes del laboratorio.
+    dns64 64:ff9b:1::/96 {
+        clients { localhost; 192.168.100.0/24; fd00:100:100::/64; };
     };
 
-    // Forwarders (optional)
-    forwarders { 1.1.1.1; 8.8.8.8; };
+    // Las transferencias se habilitan por zona, solo con la llave TSIG
+    allow-transfer { none; };
 
-    // Enable DNSSEC validation
     dnssec-validation auto;
-
-    auth-nxdomain no;    # conform to RFC1035
-    listen-on { any; };
+    minimal-responses yes;
+    version "not disclosed";
 };

@@ -1,18 +1,27 @@
-$TTL    3600
-@       IN      SOA     dns-primary.lab. admin.lab.local. (
-                        2025112401  ; Serial (YYYYMMDDnn)
-                        3600        ; Refresh
-                        900         ; Retry
-                        604800      ; Expire
-                        3600        ; Negative Cache TTL
-)
+; Zona lab.local: cada servidor tiene registro A (IPv4) y AAAA (IPv6)
+$TTL 3600
+@       IN  SOA ns1.lab.local. admin.lab.local. (
+                2026121501 ; serial (AAAAMMDDnn)
+                3600       ; refresh
+                900        ; retry
+                604800     ; expire
+                300 )      ; TTL negativo
+        IN  NS  ns1.lab.local.
+        IN  NS  ns2.lab.local.
+        IN  MX  10 mail.lab.local.
 
-; Nameservers
-        IN      NS      dns-primary.lab.
-        IN      NS      dns-secondary.lab.
+ns1     IN  A     192.168.100.10
+        IN  AAAA  fd00:100:100::10
+ns2     IN  A     192.168.100.11
+        IN  AAAA  fd00:100:100::11
+dhcp4   IN  A     192.168.100.12
+        IN  AAAA  fd00:100:100::12
+dhcp6   IN  A     192.168.100.13
+        IN  AAAA  fd00:100:100::13
+mail    IN  A     192.168.100.20
+        IN  AAAA  fd00:100:100::20
+ntp     IN  A     192.168.100.30
+        IN  AAAA  fd00:100:100::30
 
-; Hosts
-dns-primary    IN      A       172.17.0.5
-dns-secondary  IN      A       172.17.0.2
-dhcp           IN      A       172.17.0.6
-mail           IN      A       172.17.0.7
+; Servidor solo IPv4 (sin AAAA): DNS64 en ns1 le sintetiza una AAAA 64:ff9b:1::/96
+legacy  IN  A     192.168.100.200

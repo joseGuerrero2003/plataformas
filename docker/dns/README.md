@@ -1,7 +1,4 @@
-Este directorio contiene el Dockerfile y el entrypoint para los servicios DNS.
-
-Notas:
-- Por defecto el `docker-compose.yml` expone los servicios en puertos alternativos
-  (`5353`) para evitar conflictos en hosts donde el puerto 53 ya esté ocupado.
-- Si quieres que los servicios DNS atiendan la interfaz host, usa el override
-  `docker-compose.override-host.yml` y levanta con `docker compose -f docker-compose.yml -f docker-compose.override-host.yml up -d`.
+Imagen de BIND 9.18 usada por `dns-primary` y `dns-secondary` (variable `BIND_ROLE`).
+La configuración se monta desde `dns-primary/` o `dns-secondary/` en `/etc/bind/src`;
+el entrypoint la copia, genera la llave TSIG (primario) y valida con `named-checkconf`.
+Ver el README principal.

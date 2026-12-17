@@ -1,0 +1,17 @@
+; Zona reversa IPv6 de fd00:100:100::/64 (nombres de 16 nibbles relativos a la zona)
+$TTL 3600
+@       IN  SOA ns1.lab.local. admin.lab.local. (
+                2026121501 ; serial (AAAAMMDDnn)
+                3600       ; refresh
+                900        ; retry
+                604800     ; expire
+                300 )      ; TTL negativo
+        IN  NS  ns1.lab.local.
+        IN  NS  ns2.lab.local.
+
+0.1.0.0.0.0.0.0.0.0.0.0.0.0.0.0  IN  PTR ns1.lab.local.
+1.1.0.0.0.0.0.0.0.0.0.0.0.0.0.0  IN  PTR ns2.lab.local.
+2.1.0.0.0.0.0.0.0.0.0.0.0.0.0.0  IN  PTR dhcp4.lab.local.
+3.1.0.0.0.0.0.0.0.0.0.0.0.0.0.0  IN  PTR dhcp6.lab.local.
+0.2.0.0.0.0.0.0.0.0.0.0.0.0.0.0  IN  PTR mail.lab.local.
+0.3.0.0.0.0.0.0.0.0.0.0.0.0.0.0  IN  PTR ntp.lab.local.

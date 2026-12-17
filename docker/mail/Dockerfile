@@ -1,16 +1,17 @@
 FROM ubuntu:24.04
-ENV DEBIAN_FRONTEND=noninteractive
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    postfix dovecot-imapd dovecot-pop3d sasl2-bin sudo && rm -rf /var/lib/apt/lists/*
-RUN useradd -m usuario && \
-    useradd -m alice
 
-WORKDIR /opt/plataformas
-COPY mail /opt/mail
-COPY scripts /opt/plataformas/scripts
-COPY docker/mail/docker-entrypoint-mail.sh /opt/plataformas/docker-entrypoint-mail.sh
-RUN chmod +x /opt/plataformas/docker-entrypoint-mail.sh /opt/plataformas/scripts/start_mail_services.sh
+RUN echo "postfix postfix/main_mailer_type select No configuration" | debconf-set-selections \
+ && apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends postfix dovecot-imapd openssl \
+ && rm -rf /var/lib/apt/lists/*
 
-EXPOSE 25 143 993
+COPY docker-entrypoint-mail.sh /usr/local/bin/entrypoint.sh
+COPY healthcheck.sh /usr/local/bin/healthcheck.sh
+RUN chmod 0755 /usr/local/bin/entrypoint.sh /usr/local/bin/healthcheck.sh
 
-ENTRYPOINT ["/opt/plataformas/docker-entrypoint-mail.sh"]
+EXPOSE 25/tcp 143/tcp
+
+HEALTHCHECK --interval=5s --timeout=3s --start-period=15s --retries=3 \
+  CMD ["/usr/local/bin/healthcheck.sh"]
+
+ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
